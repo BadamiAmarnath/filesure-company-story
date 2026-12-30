@@ -52,7 +52,7 @@ test('only 2023-24 gets a unit correction, and the filed figures are kept', () =
   assert.equal(a.raw.revenue, 8.91);
   assert.equal(a.raw.unit, 'lakhs');
   const fix = has(story, 'Money unit looks wrong (lakhs vs crores)');
-  assert.match(fix.detail, /8\.6% of sales/);          // margin reason
+  assert.match(fix.detail, /8\.6% of revenue/);          // margin reason
   assert.match(fix.detail, /never have 2 decimal places/);   // decimal reason
 });
 
@@ -60,7 +60,7 @@ test('2021-22 uses the revised accounts and keeps the original', () => {
   const a = year('2021-22').accounts;
   assert.equal(a.id, 'S1171');
   assert.equal(a.replaces.id, 'S1166');
-  assert.match(has(story, 'Accounts filed twice for one year').detail, /sales \+₹10 lakh, profit −₹1\.7 lakh/);
+  assert.match(has(story, 'Accounts filed twice for one year').detail, /revenue \+₹10 lakh, profit −₹1\.7 lakh/);
 });
 
 test('2020-21 is a gap: no figures, and no growth worked out across it', () => {
@@ -69,12 +69,12 @@ test('2020-21 is a gap: no figures, and no growth worked out across it', () => {
   assert.ok(story.problems.some(p => p.title === 'No accounts for a year' && p.fy === '2020-21'));
 });
 
-test('growth is measured from 2017-18, the first full year: "nearly 12× (11.7×)"', () => {
+test('growth is measured from 2017-18, the first full year: "11.7 times"', () => {
   const s = story.summary;
   assert.equal(s.base.fy, '2017-18');
   assert.equal(s.latest.fy, '2024-25');
   assert.equal(Number(s.growth.toFixed(1)), 11.7);
-  assert.equal(timesText(s.growth), 'nearly 12× (11.7×)');
+  assert.equal(timesText(s.growth), '11.7 times');
   assert.equal(Number(s.firstYearMonths.toFixed(1)), 8.7);
   assert.equal(year('2017-18').growth, null);   // not measured from the 9-month first year
 });
@@ -121,14 +121,14 @@ test('dates: day first, ambiguous ones flagged, impossible ones rejected, April 
   assert.equal(daysBetween('2019-06-30', '2020-01-20'), 204);
 });
 
-test('unit rule: fixes a middle year only when sales AND profit both fit', () => {
-  // Both sales and profit about 100× too small → corrected
+test('unit rule: fixes a middle year only when revenue AND profit both fit', () => {
+  // Both revenue and profit about 100× too small → corrected
   const both = buildStory(file([accounts('2020-21', 100, 10), accounts('2021-22', 1.2, 0.12), accounts('2022-23', 140, 14)]));
   assert.equal(both.years[1].revenue, 12000000);
-  // Only sales about 100× off, profit normal → flagged, shown as filed
-  const salesOnly = buildStory(file([accounts('2020-21', 100, 10), accounts('2021-22', 1.2, 12), accounts('2022-23', 140, 14)]));
-  assert.equal(salesOnly.years[1].revenue, 120000);
-  assert.ok(has(salesOnly, 'Figures look far off from the years around them'));
+  // Only revenue about 100× off, profit normal → flagged, shown as filed
+  const revenueOnly = buildStory(file([accounts('2020-21', 100, 10), accounts('2021-22', 1.2, 12), accounts('2022-23', 140, 14)]));
+  assert.equal(revenueOnly.years[1].revenue, 120000);
+  assert.ok(has(revenueOnly, 'Figures look far off from the years around them'));
   // Last year far off → only flagged (one neighbour can't tell us which is wrong)
   const last = buildStory(file([accounts('2020-21', 100, 10), accounts('2021-22', 120, 12), accounts('2022-23', 1.4, 0.14)]));
   assert.equal(last.years[2].revenue, 140000);
@@ -181,6 +181,16 @@ test('a year whose accounts were left out says so, instead of "no accounts"', ()
   assert.match(gap.detail, /The 2019-20 accounts could not be used \(row 2 was left out: its money unit is unknown/);
 });
 
+test('two accounts with the same id and date are told apart by row, and the later row is used', () => {
+  const s = buildStory(file([accounts('2020-21', 100, 10), accounts('2020-21', 104.5, 10)]));
+  const p = has(s, 'Accounts filed twice for one year');
+  assert.equal(p.type, 'flag');
+  assert.deepEqual(p.ids, ['A2020-21']);
+  assert.match(p.detail, /Using A2020-21, row 2 \(30 Oct 2021\) because it comes later in the file/);
+  assert.match(p.detail, /revenue \+₹4\.5 lakh, profit no change/);
+  assert.equal(s.years[0].revenue, 10450000);
+});
+
 test('an unknown kind of filing is kept and pointed out', () => {
   const s = buildStory(file([{ id: 'U1', form: 'Charge modified', filed: '2021-05-01' }]));
   assert.equal(s.filings.length, 1);
@@ -193,7 +203,8 @@ test('money and growth read the Indian way', () => {
   assert.equal(money(112460000), '₹11.25 crore');
   assert.equal(money(-310000), '−₹3.1 lakh');
   assert.equal(money(null), '—');
-  assert.equal(timesText(12.3), 'over 12× (12.3×)');
-  assert.equal(timesText(12), '12×');
-  assert.equal(timesText(0.3), '0.3×');
+  assert.equal(timesText(12.3), '12.3 times');
+  assert.equal(timesText(12), '12 times');
+  assert.equal(timesText(1.4), 'Up 40.0%');
+  assert.equal(timesText(0.3), 'Down 70.0%');
 });

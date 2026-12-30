@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en-IN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Company story</title>
+  <meta name="description" content="A company's official filings turned into a short story: what happened each year, how revenue and profit changed, and what we found in the data.">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23192839'/%3E%3Cpath d='M9 11h14M9 16h14M9 21h9' stroke='white' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="preload" href="fonts/geist.woff" as="font" type="font/woff" crossorigin>
+  <link rel="stylesheet" href="css/style.css">
+  <!-- Opened by double-click (file://)? Browsers block the page's scripts there, so show how to open it properly. -->
+  <script>if (location.protocol === 'file:') document.documentElement.classList.add('is-file');</script>
+</head>
+<body>
+  <a class="skip" href="#summary">Skip to the summary</a>
+
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="#summary">
+        <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8"/><path d="M9 11h14M9 16h14M9 21h9"/></svg>
+        Company story
+      </a>
+      <span class="pill pill-demo">Demo</span>
+      <nav class="site-nav" aria-label="Sections">
+        <a href="#charts">Revenue and profit</a>
+        <a href="#years">Year by year</a>
+        <a href="#found">What we found</a>
+        <a href="#try">Try your own file</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div id="banner" class="banner" tabindex="-1" hidden></div>
+
+    <section id="summary" class="summary" aria-label="Summary">
+      <p class="loading">Loading the company's filings…</p>
+      <div class="file-mode-note" role="alert">
+        <h1>Open this page through a local server</h1>
+        <p>Browsers block this page's scripts when it is opened straight from a folder. In the project folder, run <code>npm start</code>, then open <a href="http://localhost:8000">http://localhost:8000</a>.</p>
+      </div>
+      <noscript><p>This page needs JavaScript to read the filings.</p></noscript>
+    </section>
+
+    <section id="charts" class="section" aria-labelledby="charts-h">
+      <h2 id="charts-h">How revenue and profit changed</h2>
+      <p class="intro">Each bar is one financial year (April to March), in rupees. Tap a bar, or point at it, to see its exact figure.</p>
+      <div class="charts">
+        <figure class="chart-card">
+          <figcaption class="chart-head"><h3>Revenue</h3><p>Per financial year</p></figcaption>
+          <p class="readout" id="readout-revenue" aria-live="polite"></p>
+          <div class="chart" id="chart-revenue"></div>
+          <ul class="chart-key" id="key-revenue"></ul>
+        </figure>
+        <figure class="chart-card">
+          <figcaption class="chart-head"><h3>Profit</h3><p>Per financial year; losses go below zero</p></figcaption>
+          <p class="readout" id="readout-profit" aria-live="polite"></p>
+          <div class="chart" id="chart-profit"></div>
+          <ul class="chart-key" id="key-profit"></ul>
+        </figure>
+      </div>
+      <details class="table-view">
+        <summary>Show the figures as a table</summary>
+        <div id="figures-table"></div>
+      </details>
+    </section>
+
+    <section id="years" class="section" aria-labelledby="years-h">
+      <h2 id="years-h">Year by year</h2>
+      <p class="intro">What these records show for each financial year, oldest first. Dates are the dates things were filed, which can be months after they happened.</p>
+      <ol class="timeline" id="years-list"></ol>
+    </section>
+
+    <section id="found" class="section" aria-labelledby="found-h">
+      <h2 id="found-h">What we found in the data</h2>
+      <p class="intro">We checked every row of the file. For each thing we found, you can see what the file says, what this page shows, and why.</p>
+      <div id="found-body"></div>
+    </section>
+
+    <section id="try" class="section" aria-labelledby="try-h">
+      <h2 id="try-h">Try your own file</h2>
+      <p class="intro">Paste a filings file (JSON, laid out like filings.json) or choose one from your device. Your file stays in this browser. Nothing is uploaded.</p>
+      <div class="try-card">
+        <label class="field-label" for="file-text">Filings file</label>
+        <textarea id="file-text" rows="8" spellcheck="false" autocomplete="off" placeholder='{ "company": "…", "filings": [ … ] }'></textarea>
+        <div class="actions">
+          <button type="button" class="button button-primary" id="show-text">Show this file</button>
+          <label class="button file-button">Choose a file<input type="file" id="file-pick" accept=".json,application/json,text/plain"></label>
+        </div>
+        <div class="samples-row">
+          <span id="samples-label">Or try a sample:</span>
+          <div id="samples" role="group" aria-labelledby="samples-label"></div>
+        </div>
+        <p id="try-message" class="message" role="status" aria-live="polite"></p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <p>Company story is an internship demo made for FileSure. It is not an official FileSure page. The company in it and every figure are made up.</p>
+      <p>Figures come from the filings, converted to rupees and shown in lakh or crore: 1 lakh is ₹1,00,000 and 1 crore is ₹1,00,00,000. Financial years run from 1 April to 31 March.</p>
+      <p>Typefaces: Geist and Geist Mono, under the SIL Open Font License (fonts/OFL.txt).</p>
+    </div>
+  </footer>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

@@ -1,22 +1,22 @@
 // clean.js: read a company's filings, clean them, and build the year-by-year data.
 // Plain functions only (no page code), so the web page and the tests can both use it.
 //
-//   buildStory(text) → { company, note, rowsInFile, filings, years, problems, summary }
+//   buildStory(text) → { company, note, rowsInFile, filings, merged, leftOut, years, problems, summary }
 //                    or { error } with a friendly message. It never throws.
 //
-// Every problem is { type, title, ids, detail, fy }. The four types follow our rules:
+// Every problem is { type, title, ids, detail, fy, filed, shown }. The four types follow our rules:
 //   fixed: we changed something and still show the original
 //   flag:  we can't know the right value, so we show what was filed, with a warning
 //   gap:   something is missing; we leave it empty and never fill it in
 //   check: a point worth knowing or checking
 
-import { money, change, dateText, percent } from './format.js';
+import { money, change, dateText, percent, filedFigures } from './format.js';
 import { readDate, readFY, fyOfDate, fyLabel, fyStartYear, fyEnd, firstYearMonths } from './dates.js';
 import { CHECKS, problem } from './checks.js';
 
 // ---------- Settings: change these first ----------
 
-const MAX_CHARS = 2_000_000;                              // refuse files over ~2 MB
+export const MAX_CHARS = 2_000_000;                       // refuse files over ~2 MB
 const UNIT_SIZE = { rupees: 1, lakhs: 1e5, crores: 1e7 };   // rupees in one unit
 const FORMS = ['Incorporation', 'Accounts', 'Annual return', 'Share allotment',
   'Loan registered', 'Loan repaid', 'Director left', 'Director joined'];
@@ -62,7 +62,10 @@ export function buildStory(text) {
   if (file.error) return { error: file.error };
 
   const problems = [];
-  if (!file.company) problems.push(problem('flag', 'Company name missing', [], 'The file does not give a company name.'));
+  if (!file.company) {
+    problems.push(problem('flag', 'Company name missing', [], 'The file does not give a company name.',
+      { filed: 'No company name', shown: '"Unnamed company"' }));
+  }
 
   // a. Clean each row. Rows we can't use are left out, with the reason.
   let filings = [];
@@ -73,14 +76,15 @@ export function buildStory(text) {
   });
   for (const r of leftOut) {
     problems.push(problem('flag', 'Row left out', r.id ? [r.id] : [],
-      `Row ${r.row}${r.id ? ` (${r.id})` : ''} was left out: ${r.reason}.`, r.fy));
+      `Row ${r.row}${r.id ? ` (${r.id})` : ''} was left out: ${r.reason}.`,
+      { fy: r.fy, filed: r.asWritten, shown: 'Not used' }));
   }
 
   filings = removeDuplicates(filings, problems);    // b. after cleaning, so "29/10/2019" equals "2019-10-29"
   sortByDate(filings, problems);                     // c.
   const accounts = pickAccounts(filings, problems);  // d. one set of accounts per year
   fixUnitMistakes(accounts, filings, problems);      // e. lakhs typed instead of crores
-  const years = buildYears(filings, accounts);       // f. every year, gaps included
+  const years = buildYears(filings, accounts, leftOut);   // f. every year, gaps included
   for (const check of CHECKS) check({ filings, years, leftOut, problems });   // g. report-only checks (checks.js)
 
   problems.sort((a, b) => TYPE_ORDER.indexOf(a.type) - TYPE_ORDER.indexOf(b.type));
@@ -89,7 +93,8 @@ export function buildStory(text) {
     note: file.note,
     rowsInFile: file.rows.length,
     filings,      // every usable filing, in date order
-    leftOut,      // rows that could not be used: { row, id, form, fy, reason }
+    merged: filings.reduce((n, f) => n + (f.copies ? f.copies - 1 : 0), 0),   // duplicate rows counted once
+    leftOut,      // rows that could not be used: { row, id, form, fy, reason, asWritten }
     years,        // one entry per financial year, first to last
     problems,     // what we found and what we did
     summary: summarise(filings, years),
@@ -102,14 +107,17 @@ export function buildStory(text) {
 function cleanRow(row, rowNo, leftOut) {
   let id = '', form = '', fy = null;   // filled in as we go, so leaveOut can report them
   const leaveOut = reason => {
-    leftOut.push({ row: rowNo, id, form, fy, reason });
+    leftOut.push({ row: rowNo, id, form, fy, reason, asWritten: rowText(row) });
     return null;
   };
   if (!row || typeof row !== 'object' || Array.isArray(row)) return leaveOut('it is empty or not a filing');
 
   id = cleanText(row.id);
-  if (!id) return leaveOut('it has no reference number ("id")');
   form = matchForm(row.form);
+  // Accounts and annual returns say which year they cover. Read it first, so a row left out for any
+  // reason still says which year it was for ("in the file, but could not be used", not "missing").
+  if (form === 'Accounts' || form === 'Annual return') fy = readFY(row.financial_year);
+  if (!id) return leaveOut('it has no reference number ("id")');
   if (!form) return leaveOut('it does not say what kind of filing it is ("form")');
   const date = readDate(row.filed);
   if (!date.iso) return leaveOut(`its date is missing or not a real date (${show(row.filed)})`);
@@ -117,7 +125,6 @@ function cleanRow(row, rowNo, leftOut) {
   // Financial year (April to March). Accounts and annual returns are filed after their year ends,
   // so they must say which year they cover. Other filings belong to the year of their filing date.
   if (form === 'Accounts' || form === 'Annual return') {
-    fy = readFY(row.financial_year);
     if (!fy) return leaveOut(`it does not give a valid financial year (${show(row.financial_year)})`);
     if (date.iso <= fyEnd(fy)) return leaveOut(`it is dated ${dateText(date.iso)}, before the ${fy} year it covers had ended`);
   } else {
@@ -182,11 +189,13 @@ function removeDuplicates(filings, problems) {
       const dates = first.filedAsWritten !== f.filedAsWritten
         ? ` The dates are written differently ("${first.filedAsWritten}" and "${f.filedAsWritten}") but mean the same day.` : '';
       problems.push(problem('fixed', 'Duplicate row removed', [f.id],
-        `${f.id} appears twice with the same details (rows ${first.row} and ${f.row}).${dates} It is counted once.`, f.fy));
+        `${f.id} appears twice with the same details (rows ${first.row} and ${f.row}).${dates} It is counted once.`,
+        { fy: f.fy, filed: `Rows ${first.row} and ${f.row}, same details`, shown: 'Counted once' }));
     } else {
       kept.push(f);
       problems.push(problem('flag', 'Two different filings share one reference number', [f.id],
-        `${f.id} is used by two filings with different details (rows ${first.row} and ${f.row}). Both are shown; check which is right.`, f.fy));
+        `${f.id} is used by two filings with different details (rows ${first.row} and ${f.row}). Both are shown; check which is right.`,
+        { fy: f.fy, filed: `Rows ${first.row} and ${f.row}, different details`, shown: 'Both, as filed' }));
     }
   }
   return kept;
@@ -211,7 +220,8 @@ function sortByDate(filings, problems) {
   if (late.length) {
     const examples = late.slice(0, 3).map(([f, before]) => `${f.id} is listed after ${before.id} but was filed earlier`);
     problems.push(problem('fixed', 'Rows were not in date order', late.slice(0, 3).map(([f]) => f.id),
-      `The file is out of date order in ${late.length} place${late.length > 1 ? 's' : ''} (${examples.join('; ')}${late.length > 3 ? '; …' : ''}). The page sorts filings by date.`));
+      `The file is out of date order in ${late.length} place${late.length > 1 ? 's' : ''} (${examples.join('; ')}${late.length > 3 ? '; …' : ''}). The page sorts filings by date.`,
+      { filed: `Out of date order in ${late.length} place${late.length > 1 ? 's' : ''}`, shown: 'Sorted by filing date' }));
   }
   filings.sort((a, b) => a.filed.localeCompare(b.filed) || a.row - b.row);
 }
@@ -233,11 +243,17 @@ function pickAccounts(filings, problems) {
     const old = use === f ? other : f;
     use.replaces = old;
     byYear.set(f.fy, use);
-    const why = use.revised ? 'it is marked "Revised"' : 'it is the later one (neither is marked "Revised")';
-    problems.push(problem(use.revised ? 'fixed' : 'flag', 'Accounts filed twice for one year', [old.id, use.id],
-      `${f.fy} has two sets of accounts. Using ${use.id} (${dateText(use.filed)}) because ${why}; ` +
-      `${old.id} (${dateText(old.filed)}) is kept for reference. ` +
-      `Change: sales ${change(use.revenue - old.revenue)}, profit ${change(use.profit - old.profit)}.`, f.fy));
+    const onlyRevised = use.revised && !old.revised;
+    const marked = use.revised ? 'both are' : 'neither is';
+    const why = onlyRevised ? 'it is marked "Revised"'
+      : use.filed > old.filed ? `it was filed later (${marked} marked "Revised")`
+        : `it comes later in the file (${marked} marked "Revised", and both have the same date)`;
+    const name = a => (old.id === use.id ? `${a.id}, row ${a.row}` : a.id);   // same id twice: tell them apart by row
+    problems.push(problem(onlyRevised ? 'fixed' : 'flag', 'Accounts filed twice for one year', [...new Set([old.id, use.id])],
+      `${f.fy} has two sets of accounts. Using ${name(use)} (${dateText(use.filed)}) because ${why}; ` +
+      `${name(old)} (${dateText(old.filed)}) is kept for reference. ` +
+      `Change: revenue ${change(use.revenue - old.revenue)}, profit ${change(use.profit - old.profit)}.`,
+      { fy: f.fy, filed: `${name(old)}: ${filedFigures(old)}; ${name(use)}: ${filedFigures(use)}`, shown: `${name(use)}: revenue ${money(use.revenue)}, profit ${money(use.profit)}` }));
   }
   return [...byYear.values()].sort((a, b) => a.fy.localeCompare(b.fy));
 }
@@ -246,7 +262,7 @@ function pickAccounts(filings, problems) {
 
 // That mistake makes a year look about 100× too small (or too big). We correct a year only if:
 //   - it has a year with accounts on both sides (so never the first or last year),
-//   - its sales AND profit, as filed, are each more than FAR_OFF× away from both neighbours,
+//   - its revenue AND profit, as filed, are each more than FAR_OFF× away from both neighbours,
 //   - after ×100 (or ÷100) both are within CLOSE× of both neighbours,
 //   - and the change is lakhs → crores or crores → lakhs.
 // Anything else that looks far off is only flagged, and shown as filed.
@@ -269,12 +285,14 @@ function fixUnitMistakes(accounts, filings, problems) {
       year.profit = Math.round(year.profit * factor);
       year.unitUsed = newUnit;
       problems.push(problem('fixed', 'Money unit looks wrong (lakhs vs crores)', [year.id],
-        explainUnitFix(year, before, after, filings), year.fy));
+        explainUnitFix(year, before, after, filings),
+        { fy: year.fy, filed: filedFigures(year), shown: `Revenue ${money(year.revenue)}, profit ${money(year.profit)}` }));
     } else {
       problems.push(problem('flag', 'Figures look far off from the years around them', [year.id],
-        `${year.fy} (${year.id}): sales of ${money(year.revenue)} are more than ${FAR_OFF}× away from both ` +
-        `${before.fy} and ${after.fy}, but changing the unit does not make both sales and profit fit, ` +
-        'so the figures are shown as filed. Check the original filing.', year.fy));
+        `${year.fy} (${year.id}): revenue of ${money(year.revenue)} is more than ${FAR_OFF}× away from both ` +
+        `${before.fy} and ${after.fy}, but changing the unit does not make both revenue and profit fit, ` +
+        'so the figures are shown as filed. Check the original filing.',
+        { fy: year.fy, filed: filedFigures(year), shown: 'As filed, with this warning' }));
     }
   }
 
@@ -285,9 +303,10 @@ function fixUnitMistakes(accounts, filings, problems) {
     const year = accounts[i], next = accounts[j];
     if (apart(year.revenue, next.revenue) > FAR_OFF) {
       problems.push(problem('flag', 'Figures look far off from the year next to them', [year.id],
-        `${year.fy} (${year.id}): sales of ${money(year.revenue)} are more than ${FAR_OFF}× away from ` +
+        `${year.fy} (${year.id}): revenue of ${money(year.revenue)} is more than ${FAR_OFF}× away from ` +
         `${next.fy} (${money(next.revenue)}). With only one year to compare, we can't tell which one is wrong, ` +
-        'so both are shown as filed.', year.fy));
+        'so both are shown as filed.',
+        { fy: year.fy, filed: filedFigures(year), shown: 'As filed, with this warning' }));
     }
   }
 }
@@ -297,9 +316,9 @@ function explainUnitFix(year, before, after, filings) {
   const raw = year.raw;
   const sizeWord = year.unitUsed === 'crores' ? 'smaller' : 'bigger';
   const text = [
-    `${year.fy} (${year.id}) gives sales ${raw.revenue} and profit ${raw.profit} in ${year.asFiled.unit}. ` +
-    `We read them as ${year.unitUsed}: sales ${money(year.revenue)}, profit ${money(year.profit)}.`,
-    `As filed, sales would be ${Math.round(apart(year.asFiled.revenue, before.revenue))}× ${sizeWord} than ${before.fy} ` +
+    `${year.fy} (${year.id}) gives revenue ${raw.revenue} and profit ${raw.profit} in ${year.asFiled.unit}. ` +
+    `We read them as ${year.unitUsed}: revenue ${money(year.revenue)}, profit ${money(year.profit)}.`,
+    `As filed, revenue would be ${Math.round(apart(year.asFiled.revenue, before.revenue))}× ${sizeWord} than ${before.fy} ` +
     `and ${Math.round(apart(year.asFiled.revenue, after.revenue))}× ${sizeWord} than ${after.fy}; ` +
     `read as ${year.unitUsed} they sit close to both (${money(before.revenue)} and ${money(after.revenue)}).`,
   ];
@@ -308,7 +327,7 @@ function explainUnitFix(year, before, after, filings) {
   const margin = y => y.profit / y.revenue;
   const [m, m1, m2] = [margin(year), margin(before), margin(after)];
   if ([m, m1, m2].every(Number.isFinite) && m >= Math.min(m1, m2) - 0.02 && m <= Math.max(m1, m2) + 0.02) {
-    text.push(`Profit is ${percent(m)} of sales either way, in line with the years around it ` +
+    text.push(`Profit is ${percent(m)} of revenue either way, in line with the years around it ` +
       `(${percent(m1)} and ${percent(m2)}), so both numbers share one unit and it is the unit label that looks wrong.`);
   }
 
@@ -340,7 +359,7 @@ function apart(a, b) {
 // ---------- 8. Every financial year, first to last ----------
 
 // One entry per year, including years with nothing in them. Missing figures are null, never 0.
-function buildYears(filings, accounts) {
+function buildYears(filings, accounts, leftOut) {
   if (!filings.length) return [];
   const starts = filings.map(f => fyStartYear(f.fy));
   const first = Math.min(...starts), last = Math.max(...starts);
@@ -355,8 +374,9 @@ function buildYears(filings, accounts) {
       revenue: acc ? acc.revenue : null,                // rupees
       profit: acc ? acc.profit : null,                  // rupees, below 0 = loss
       margin: acc && acc.revenue > 0 ? acc.profit / acc.revenue : null,
-      growth: null,                                     // sales change from the year before (set below)
+      growth: null,                                     // revenue change from the year before (set below)
       shareholders: ret ? ret.shareholders : null,
+      unusable: leftOut.filter(r => r.form === 'Accounts' && r.fy === fy).map(r => r.row),   // this year's accounts rows that were left out
       events: filings.filter(f => f.fy === fy && f.form !== 'Accounts'),
     });
   }
@@ -425,6 +445,23 @@ function cleanText(value) {     // trims and squeezes spaces; numbers are allowe
 
 function isNumber(value) { return typeof value === 'number' && Number.isFinite(value); }   // "12", null, "" are not
 function isCount(value) { return Number.isInteger(value) && value > 0; }
+
+
+// A left-out row as written, one field per line so it reads well on a phone:
+//   id: "B04"
+//   unit: "thousands"
+// Text keeps its quotes, so "71.2" (text) and 71.2 (a number) look different.
+function rowText(row) {
+  if (row === undefined) return 'nothing';
+  if (!row || typeof row !== 'object' || Array.isArray(row)) return clip(JSON.stringify(row));
+  const lines = Object.entries(row).map(([key, value]) => `${clip(key, 40)}: ${clip(JSON.stringify(value))}`);
+  if (!lines.length) return '(no fields)';
+  return lines.length > 12 ? [...lines.slice(0, 12), `…and ${lines.length - 12} more fields`].join('\n') : lines.join('\n');
+}
+
+function clip(text, max = 80) {   // long text is cut short, with "…"
+  return text.length > max ? `${text.slice(0, max)}…` : text;
+}
 
 function show(value) {          // a value inside an error message, kept short
   if (value === undefined || value === null || value === '') return 'empty';

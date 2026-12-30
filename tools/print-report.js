@@ -19,7 +19,7 @@ console.log(`${story.rowsInFile} rows in the file → ${story.filings.length} fi
   `${s.yearsWithAccounts} of ${s.yearsCovered} financial years have accounts.\n`);
 
 console.log('### Years (₹ lakh)\n');
-row(['Year', 'ID', 'As filed (revenue / profit, unit)', 'Sales', 'Profit', 'Margin', 'Sales growth', 'What we did']);
+row(['Year', 'ID', 'As filed (revenue / profit, unit)', 'Revenue', 'Profit', 'Margin', 'Revenue growth', 'What we did']);
 row(Array(8).fill('---'));
 for (const y of story.years) {
   const a = y.accounts;
@@ -51,7 +51,7 @@ story.problems.forEach((p, i) => {
 });
 
 console.log('\n### Headline\n');
-console.log(`- Latest year with accounts: ${s.latest.fy}: sales ${money(s.latest.revenue)}, profit ${money(s.latest.profit)}`);
+console.log(`- Latest year with accounts: ${s.latest.fy}: revenue ${money(s.latest.revenue)}, profit ${money(s.latest.profit)}`);
 console.log(`- Growth from ${s.base.fy} (first full year) to ${s.latest.fy}: ${timesText(s.growth)}`);
 console.log(`- Loss years (of the years with accounts): ${s.lossYears.join(', ')}`);
 console.log(`- Directors as per these records: ${s.directors.join(', ')}`);

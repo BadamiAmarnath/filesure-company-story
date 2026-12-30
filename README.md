@@ -1,0 +1,89 @@
+# Company story
+
+A web page that turns one company's filings (`filings.json`) into a story a business owner can read in a minute: what happened each year, how revenue and profit changed, and what was wrong in the data and how it was handled.
+
+Internship demo made for FileSure. Not an official FileSure page. The company (Tarangini Packaging Private Limited) and every figure are made up.
+
+## Run it on your computer
+
+You need Node.js (version 20 or newer). There is nothing to install.
+
+```
+npm start
+```
+
+Then open http://localhost:8000. To see it at phone size in Chrome, press F12, then Ctrl+Shift+M.
+
+If PowerShell refuses to run `npm`, use `node tools/serve.js` instead; it does the same thing.
+
+Double-clicking `index.html` does not work, because browsers block the page's scripts when it is opened straight from a folder. The page says so if you try.
+
+## Check it
+
+```
+npm test          # 31 tests: cleaning, problems, wording, number formats, chart scale, samples
+npm run report    # prints the cleaned tables and the problems list, to compare with filings.json
+```
+
+## Put it online (GitHub Pages)
+
+1. Push this folder to a GitHub repository.
+2. In the repository, open Settings, then Pages. Under "Build and deployment", choose "Deploy from a branch", branch `main`, folder `/ (root)`.
+3. After a minute the page is live at `https://<your-username>.github.io/<repository-name>/`.
+
+Every link in the page is relative (`js/app.js`, not `/js/app.js`), so it works inside the repository's folder on github.io. There is no build step.
+
+## How it works
+
+The data step and the page step are kept apart, so the data step can be tested without a browser.
+
+| File | What it does |
+| --- | --- |
+| `js/clean.js` | Reads the file, cleans each row, removes duplicates, sorts by date, picks one set of accounts per year, fixes the lakhs/crores mistake, builds the years |
+| `js/checks.js` | Checks that only report: loans, missing years, quiet periods, capital, first year, unknown forms |
+| `js/dates.js`, `js/format.js` | Dates and financial years; rupees as lakh and crore, Indian style |
+| `js/words.js` | Every sentence on the page, built from the cleaned data |
+| `js/page.js` | Draws the summary, charts, year cards and findings |
+| `js/chart.js` | The bar charts, drawn by hand in SVG (no chart library) |
+| `js/dom.js` | Small helpers that build the page. File text always goes in as text, never as HTML |
+| `js/app.js` | Starts the page and runs the "Try your own file" box |
+| `js/samples.js` | The Empty, Broken and Very long sample files |
+| `tools/serve.js` | The local server for `npm start` (only reachable from this computer) |
+
+## Decisions
+
+- **Nothing disappears silently.** Every row is counted on the page: rows in the file = shown + duplicates counted once + left out. Each left-out row is shown as it was written, with the reason. A year whose accounts were in the file but left out says "could not be used", never "missing".
+- **Four kinds of problem.** *Fixed*: corrected because the evidence was strong, with the original still shown. *Flagged*: the right value can't be known, so it is shown as filed with a warning. *Missing*: not in these records, never filled in. *To check*: not an error, but worth checking.
+- **2023-24 says lakhs, but it is crores.** It is corrected only because revenue and profit are both about 100× too small next to both neighbouring years, and both fit once read as crores. The first and last years are never corrected, only flagged.
+- **Growth is "11.7 times", from 2017-18.** It is said once, in the third key figure. 2016-17 was a short first year of about 8.7 months, so it is not used as the starting point (from there it would look like 61 times).
+- **2020-21 has no accounts.** The charts leave it empty (never zero), and no growth is worked out across the gap.
+- **The loan repayment dated before the loan** is shown with both dates as filed and a warning. Whether the loan was repaid can't be confirmed from these records.
+- **Capital** (₹1 lakh at incorporation, then ₹45 lakh raised in 2019) is a point to check, not a conclusion.
+- **"Revenue", not "sales"**, because that is the word the file uses.
+
+## Input it handles
+
+| Input | What happens |
+| --- | --- |
+| Empty file | "The file is empty." The last good story stays on screen |
+| Not valid JSON | Says so, and suggests looking for a missing comma, quote or bracket |
+| Bad rows (wrong date, unknown unit, text instead of a number…) | The rest of the file is shown; each bad row is listed with its reason |
+| Very long file (about 1,000 rows) | Long lists show the first few items and a "Show more" button; long charts scroll sideways with the ₹ scale pinned; long names wrap or fold |
+| Over 2 MB | Refused before reading, with a message |
+
+Your file stays in the browser. Nothing is uploaded.
+
+## Where to change things
+
+| To change | Look in |
+| --- | --- |
+| Colours, spacing, fonts | `css/style.css`, the `:root` block at the top |
+| Any sentence on the page | `js/words.js` |
+| When a unit looks wrong (20× away, within 5× once fixed) | `FAR_OFF` and `CLOSE` in `js/clean.js` |
+| How long a gap in filings must be to be pointed out (18 months) | `QUIET_MONTHS` in `js/checks.js` |
+| Bar width, chart margins | the constants at the top of `js/chart.js` |
+| Largest file accepted | `MAX_CHARS` in `js/clean.js` |
+
+## Fonts
+
+Geist and Geist Mono, under the SIL Open Font License (`fonts/OFL.txt`), cut down to the characters the page uses.
