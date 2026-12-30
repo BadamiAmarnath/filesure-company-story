@@ -570,6 +570,7 @@ Ok, you are right, I mixed it up, the file says 0.77 not 77. Your margin reason 
 
 But you only answered my first question. Please answer the other 4 before we build:
 2. Loan repaid date: why hide the filed date? Isn't it better to show the date as filed with a warning? Which is better
+```
 
 
 ## Badami (13:37 IST)

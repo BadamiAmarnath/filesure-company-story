@@ -5,7 +5,7 @@ This is the one Claude Code chat I used to build this project, on 30 Dec 2026 (1
 - Every message I sent and every reply from Claude is here word for word. Many of my prompts were planned with my mentor chat (see `02-mentor-chat-filesure-part.md`) and pasted in.
 - Each tool Claude used is one line. Its input and output are in the collapsible *Input* / *Result* parts, shortened to the first lines. Screenshots show as [image]. Claude's hidden thinking is not included.
 - Claude Code compacted the chat 3 times when its memory filled up. Those points are marked; nothing before them is missing here.
-- Paths in my home folder are shortened to `~`, and email addresses other than mine are replaced with [email removed].
+- Paths in my home folder are shortened to `~`, email addresses other than mine are replaced with [email removed], and one personal phrase is replaced with *[personal details removed]*.
 - After this export, the chat was only used to check and commit these chat files.
 
 ---
