@@ -1,0 +1,9 @@
+{
+  "name": "filesure-company-story",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "report": "node tools/print-report.js"
+  }
+}
