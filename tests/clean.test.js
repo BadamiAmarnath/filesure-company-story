@@ -172,6 +172,20 @@ test('unit rule: a missing year next to it is skipped, and the nearest year with
   assert.ok(!yearIn(s, '2020-21').accounts, 'the missing year stays empty');
 });
 
+test('unit rule: a year is never corrected by comparing it with a year that was just flagged', () => {
+  // If 2021-22 had the same slip (S1171 ÷100), it can only be flagged: its nearest earlier accounts are 2019-20, a loss year.
+  // 2022-23 then sits between two tiny years, but it must keep its ₹6.38 crore, and S1239 must still be corrected.
+  const data = JSON.parse(json);
+  const s1171 = data.filings.find(f => f.id === 'S1171');
+  s1171.revenue /= 100;
+  s1171.profit /= 100;
+  const s = buildStory(JSON.stringify(data));
+  assert.deepEqual(s.problems.filter(p => p.title === FAR).map(p => p.fy).sort(), ['2021-22', '2022-23']);
+  assert.equal(yearIn(s, '2022-23').revenue, 63800000, '2022-23 keeps ₹6.38 crore');
+  assert.match(s.problems.find(p => p.title === FAR && p.fy === '2022-23').detail, /2021-22 is flagged itself/);
+  assert.equal(yearIn(s, '2023-24').revenue, 89100000, 'S1239 is still corrected');
+});
+
 test('bad input never throws and always gives a friendly message', () => {
   for (const bad of ['', '   ', 'not json', '{}', 'null', '42', '[]', '{"filings": []}', 'x'.repeat(2_000_001)]) {
     const result = buildStory(bad);

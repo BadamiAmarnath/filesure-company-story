@@ -24,7 +24,7 @@ Double-clicking `index.html` does not work, because browsers block the page's sc
 ## Check it
 
 ```
-npm test          # 34 tests: cleaning, problems, wording, number formats, chart scale, samples
+npm test          # 35 tests: cleaning, problems, wording, number formats, chart scale, samples
 npm run report    # prints the cleaned tables and the problems list, to compare with filings.json
 ```
 

@@ -266,9 +266,11 @@ function pickAccounts(filings, problems) {
 //   - its revenue AND profit, as filed, are each more than FAR_OFF× away from both neighbours,
 //   - after ×100 (or ÷100) both are within CLOSE× of both neighbours,
 //   - its margin (profit ÷ revenue, the same in any unit) is within MARGIN_POINTS of both neighbours' margins,
-//   - and the change is lakhs → crores or crores → lakhs.
+//   - the change is lakhs → crores or crores → lakhs,
+//   - and the year before was not just flagged by this rule (a flagged year can't be used to check the next one).
 // Anything else that looks far off is only flagged, and shown as filed.
 function fixUnitMistakes(accounts, filings, problems) {
+  const flagged = new Set();   // years flagged below; each is no yardstick for the year after it
   for (let i = 1; i < accounts.length - 1; i++) {
     const before = accounts[i - 1], year = accounts[i], after = accounts[i + 1];
     if (apart(year.revenue, before.revenue) <= FAR_OFF || apart(year.revenue, after.revenue) <= FAR_OFF) continue;
@@ -283,8 +285,9 @@ function fixUnitMistakes(accounts, filings, problems) {
     // usually changes it (rent and salaries don't shrink with sales), so the margin must match both neighbours.
     const marginFits = [before, after].every(n => Math.abs(margin(year) - margin(n)) <= MARGIN_POINTS / 100);
     const isLakhCroreMixUp = (year.unit === 'lakhs' && newUnit === 'crores') || (year.unit === 'crores' && newUnit === 'lakhs');
+    const canFix = fits && marginFits && isLakhCroreMixUp;
 
-    if (fits && marginFits && isLakhCroreMixUp) {
+    if (canFix && !flagged.has(before)) {
       year.asFiled = { unit: year.unit, revenue: year.revenue, profit: year.profit };   // in rupees
       year.revenue = Math.round(year.revenue * factor);
       year.profit = Math.round(year.profit * factor);
@@ -292,8 +295,17 @@ function fixUnitMistakes(accounts, filings, problems) {
       problems.push(problem('fixed', 'Money unit looks wrong (lakhs vs crores)', [year.id],
         explainUnitFix(year, before, after, filings),
         { fy: year.fy, filed: filedFigures(year), shown: `Revenue ${money(year.revenue)}, profit ${money(year.profit)}` }));
+    } else if (canFix) {
+      // It would be corrected, but the year before was just flagged, so it can't be used to check this one.
+      // Not added to `flagged`: its own figures may well be right, so the next year can still be checked against it.
+      problems.push(problem('flag', 'Figures look far off from the years around them', [year.id],
+        `${year.fy} (${year.id}): revenue of ${money(year.revenue)} is more than ${FAR_OFF}× away from both ` +
+        `${before.fy} and ${after.fy} as filed, but ${before.fy} is flagged itself, so it can't be used to check this year. ` +
+        'The figures are shown as filed. Check the original filing.',
+        { fy: year.fy, filed: filedFigures(year), shown: 'As filed, with this warning' }));
     } else if (fits && isLakhCroreMixUp) {
       // Only the margin is off: this may be a real change, so it is shown as filed, and we say why
+      flagged.add(year);
       problems.push(problem('flag', 'Figures look far off from the years around them', [year.id],
         `${year.fy} (${year.id}): revenue of ${money(year.revenue)} is more than ${FAR_OFF}× away from both ` +
         `${before.fy} and ${after.fy}. Read as ${newUnit}, the amounts would fit, but profit is ${percent(margin(year))} ` +
@@ -301,6 +313,7 @@ function fixUnitMistakes(accounts, filings, problems) {
         'change, not a wrong unit. The figures are shown as filed. Check the original filing.',
         { fy: year.fy, filed: filedFigures(year), shown: 'As filed, with this warning' }));
     } else {
+      flagged.add(year);
       problems.push(problem('flag', 'Figures look far off from the years around them', [year.id],
         `${year.fy} (${year.id}): revenue of ${money(year.revenue)} is more than ${FAR_OFF}× away from both ` +
         `${before.fy} and ${after.fy}, but changing the unit does not make both revenue and profit fit, ` +
