@@ -135,6 +135,43 @@ test('unit rule: fixes a middle year only when revenue AND profit both fit', () 
   assert.ok(has(last, 'Figures look far off from the year next to them'));
 });
 
+// A real bad year (revenue ₹10 crore → ₹14 lakh → ₹11 crore) can look like lakhs typed instead of crores.
+// The margin (profit ÷ revenue) is the same in any unit, so it must match both neighbours before we correct anything.
+const badYear = (profit, before = 100, after = 110) =>
+  buildStory(file([accounts('2020-21', 1000, before), accounts('2021-22', 14, profit), accounts('2022-23', 1100, after)]));
+const yearIn = (s, fy) => s.years.find(y => y.fy === fy);
+const FAR = 'Figures look far off from the years around them';
+
+test('unit rule: a bad year with a small loss or an unusual margin is only flagged, not "fixed"', () => {
+  for (const profit of [-0.5, 0.5, 4]) {   // −3.6%, 3.6% and 28.6% of revenue, against 10% in the years around it
+    const s = badYear(profit);
+    assert.equal(yearIn(s, '2021-22').revenue, 1400000, `profit ${profit}: shown as filed (₹14 lakh)`);
+    assert.match(has(s, FAR).detail, /in those years, so it may be a real change/, `profit ${profit}: flagged for its margin`);
+  }
+  assert.match(has(badYear(-0.5), FAR).detail, /profit is −3\.6% of revenue, against 10\.0% and 10\.0% in those years/);
+  // The same bad year with the neighbours' margin (10%) looks exactly like a unit slip, so it is corrected
+  assert.equal(yearIn(badYear(1.4), '2021-22').revenue, 140000000);
+});
+
+test('unit rule: next to a loss year, the margin must still match BOTH neighbours', () => {
+  // −10% before, +10% after: a −3.6% year matches neither, so it is only flagged
+  const between = badYear(-0.5, -100, 110);
+  assert.equal(yearIn(between, '2021-22').revenue, 1400000);
+  assert.ok(has(between, FAR));
+  // Losses of 10% on both sides and in this year too: a unit slip in a loss-making company is corrected
+  const losses = badYear(-1.4, -100, -110);
+  assert.equal(yearIn(losses, '2021-22').revenue, 140000000);
+  assert.equal(yearIn(losses, '2021-22').profit, -14000000);
+});
+
+test('unit rule: a missing year next to it is skipped, and the nearest year with accounts is used', () => {
+  // No accounts for 2020-21, so 2021-22 is compared with 2019-20 and 2022-23
+  const s = buildStory(file([accounts('2019-20', 1000, 100), accounts('2021-22', 14, 1.4), accounts('2022-23', 1100, 110)]));
+  assert.equal(yearIn(s, '2021-22').revenue, 140000000);
+  assert.match(has(s, 'Money unit looks wrong (lakhs vs crores)').detail, /smaller than 2019-20/);
+  assert.ok(!yearIn(s, '2020-21').accounts, 'the missing year stays empty');
+});
+
 test('bad input never throws and always gives a friendly message', () => {
   for (const bad of ['', '   ', 'not json', '{}', 'null', '42', '[]', '{"filings": []}', 'x'.repeat(2_000_001)]) {
     const result = buildStory(bad);

@@ -22,6 +22,7 @@ const FORMS = ['Incorporation', 'Accounts', 'Annual return', 'Share allotment',
   'Loan registered', 'Loan repaid', 'Director left', 'Director joined'];
 const FAR_OFF = 20;   // more than 20× away from BOTH neighbouring years looks wrong
 const CLOSE = 5;      // after fixing the unit, it must be within 5× of both neighbours
+const MARGIN_POINTS = 2;   // ...and its margin (profit ÷ revenue) within 2 percentage points of both neighbours
 const TYPE_ORDER = ['fixed', 'flag', 'gap', 'check'];   // order of the problems list
 
 // ---------- 1. Read the file ----------
@@ -264,6 +265,7 @@ function pickAccounts(filings, problems) {
 //   - it has a year with accounts on both sides (so never the first or last year),
 //   - its revenue AND profit, as filed, are each more than FAR_OFF× away from both neighbours,
 //   - after ×100 (or ÷100) both are within CLOSE× of both neighbours,
+//   - its margin (profit ÷ revenue, the same in any unit) is within MARGIN_POINTS of both neighbours' margins,
 //   - and the change is lakhs → crores or crores → lakhs.
 // Anything else that looks far off is only flagged, and shown as filed.
 function fixUnitMistakes(accounts, filings, problems) {
@@ -277,9 +279,12 @@ function fixUnitMistakes(accounts, filings, problems) {
       apart(year.profit, n.profit) > FAR_OFF &&
       apart(year.revenue * factor, n.revenue) <= CLOSE &&
       apart(year.profit * factor, n.profit) <= CLOSE);
+    // A wrong unit changes revenue and profit by the same factor, so the margin stays the same. A real bad year
+    // usually changes it (rent and salaries don't shrink with sales), so the margin must match both neighbours.
+    const marginFits = [before, after].every(n => Math.abs(margin(year) - margin(n)) <= MARGIN_POINTS / 100);
     const isLakhCroreMixUp = (year.unit === 'lakhs' && newUnit === 'crores') || (year.unit === 'crores' && newUnit === 'lakhs');
 
-    if (fits && isLakhCroreMixUp) {
+    if (fits && marginFits && isLakhCroreMixUp) {
       year.asFiled = { unit: year.unit, revenue: year.revenue, profit: year.profit };   // in rupees
       year.revenue = Math.round(year.revenue * factor);
       year.profit = Math.round(year.profit * factor);
@@ -287,6 +292,14 @@ function fixUnitMistakes(accounts, filings, problems) {
       problems.push(problem('fixed', 'Money unit looks wrong (lakhs vs crores)', [year.id],
         explainUnitFix(year, before, after, filings),
         { fy: year.fy, filed: filedFigures(year), shown: `Revenue ${money(year.revenue)}, profit ${money(year.profit)}` }));
+    } else if (fits && isLakhCroreMixUp) {
+      // Only the margin is off: this may be a real change, so it is shown as filed, and we say why
+      problems.push(problem('flag', 'Figures look far off from the years around them', [year.id],
+        `${year.fy} (${year.id}): revenue of ${money(year.revenue)} is more than ${FAR_OFF}× away from both ` +
+        `${before.fy} and ${after.fy}. Read as ${newUnit}, the amounts would fit, but profit is ${percent(margin(year))} ` +
+        `of revenue, against ${percent(margin(before))} and ${percent(margin(after))} in those years, so it may be a real ` +
+        'change, not a wrong unit. The figures are shown as filed. Check the original filing.',
+        { fy: year.fy, filed: filedFigures(year), shown: 'As filed, with this warning' }));
     } else {
       problems.push(problem('flag', 'Figures look far off from the years around them', [year.id],
         `${year.fy} (${year.id}): revenue of ${money(year.revenue)} is more than ${FAR_OFF}× away from both ` +
@@ -323,13 +336,9 @@ function explainUnitFix(year, before, after, filings) {
     `read as ${year.unitUsed} they sit close to both (${money(before.revenue)} and ${money(after.revenue)}).`,
   ];
 
-  // Reason 2: the profit margin is normal, so both numbers share one unit (the label is what's wrong).
-  const margin = y => y.profit / y.revenue;
-  const [m, m1, m2] = [margin(year), margin(before), margin(after)];
-  if ([m, m1, m2].every(Number.isFinite) && m >= Math.min(m1, m2) - 0.02 && m <= Math.max(m1, m2) + 0.02) {
-    text.push(`Profit is ${percent(m)} of revenue either way, in line with the years around it ` +
-      `(${percent(m1)} and ${percent(m2)}), so both numbers share one unit and it is the unit label that looks wrong.`);
-  }
+  // Reason 2: the margin matches both neighbours (the rule only fixes when it does), so both numbers share one unit.
+  text.push(`Profit is ${percent(margin(year))} of revenue either way, in line with the years around it ` +
+    `(${percent(margin(before))} and ${percent(margin(after))}), so both numbers share one unit and it is the unit label that looks wrong.`);
 
   // Reason 3: the numbers are written like the other unit's numbers (count of decimal places).
   const places = x => (String(x).split('.')[1] || '').length;   // 8.91 → 2
@@ -346,6 +355,11 @@ function explainUnitFix(year, before, after, filings) {
 
   text.push('The figures as filed are shown next to the corrected ones.');
   return text.join(' ');
+}
+
+// Profit as a share of revenue: 0.086 means 8.6%. It is the same in any unit.
+function margin(a) {
+  return a.profit / a.revenue;
 }
 
 // How many times apart two amounts are, ignoring sign: apart(10, 1000) = 100.

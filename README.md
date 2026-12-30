@@ -24,7 +24,7 @@ Double-clicking `index.html` does not work, because browsers block the page's sc
 ## Check it
 
 ```
-npm test          # 31 tests: cleaning, problems, wording, number formats, chart scale, samples
+npm test          # 34 tests: cleaning, problems, wording, number formats, chart scale, samples
 npm run report    # prints the cleaned tables and the problems list, to compare with filings.json
 ```
 
@@ -57,7 +57,7 @@ The data step and the page step are kept apart, so the data step can be tested w
 
 - **Nothing disappears silently.** Every row is counted on the page: rows in the file = shown + duplicates counted once + left out. Each left-out row is shown as it was written, with the reason. A year whose accounts were in the file but left out says "could not be used", never "missing".
 - **Four kinds of problem.** *Fixed*: corrected because the evidence was strong, with the original still shown. *Flagged*: the right value can't be known, so it is shown as filed with a warning. *Missing*: not in these records, never filled in. *To check*: not an error, but worth checking.
-- **2023-24 says lakhs, but it is crores.** It is corrected only because revenue and profit are both about 100× too small next to both neighbouring years, and both fit once read as crores. The first and last years are never corrected, only flagged.
+- **2023-24 says lakhs, but it is crores.** It is corrected only because revenue and profit are both about 100× too small next to both neighbouring years, both fit once read as crores, and its margin (8.6%) is within 2 points of both neighbours (8.5% and 9.1%). A wrong unit never changes the margin, but a real bad year usually does, so a year like that is only flagged. The first and last years are never corrected, only flagged.
 - **Growth is "11.7 times", from 2017-18.** It is said once, in the third key figure. 2016-17 was a short first year of about 8.7 months, so it is not used as the starting point (from there it would look like 61 times).
 - **2020-21 has no accounts.** The charts leave it empty (never zero), and no growth is worked out across the gap.
 - **The loan repayment dated before the loan** is shown with both dates as filed and a warning. Whether the loan was repaid can't be confirmed from these records.
@@ -82,7 +82,7 @@ Your file stays in the browser. Nothing is uploaded.
 | --- | --- |
 | Colours, spacing, fonts | `css/style.css`, the `:root` block at the top |
 | Any sentence on the page | `js/words.js` |
-| When a unit looks wrong (20× away, within 5× once fixed) | `FAR_OFF` and `CLOSE` in `js/clean.js` |
+| When a unit looks wrong (20× away, within 5× once fixed, margin within 2 points of both neighbours) | `FAR_OFF`, `CLOSE` and `MARGIN_POINTS` in `js/clean.js` |
 | How long a gap in filings must be to be pointed out (18 months) | `QUIET_MONTHS` in `js/checks.js` |
 | Bar width, chart margins | the constants at the top of `js/chart.js` |
 | Largest file accepted | `MAX_CHARS` in `js/clean.js` |
@@ -90,3 +90,4 @@ Your file stays in the browser. Nothing is uploaded.
 ## Fonts
 
 Geist and Geist Mono, under the SIL Open Font License (`fonts/OFL.txt`), cut down to the characters the page uses.
+
