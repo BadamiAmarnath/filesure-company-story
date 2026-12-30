@@ -104,4 +104,4 @@ Geist and Geist Mono, under the SIL Open Font License (`fonts/OFL.txt`), cut dow
 - I built this with Claude Code, in one chat.
 - Inside that chat, Claude Code also had its work checked by a separate AI reviewer, which found four fixes in the data step.
 - I also used a second Claude chat as my mentor and reviewer. It helped me plan and write my prompts, checked Claude Code's numbers against `filings.json`, and reviewed screenshots of the page.
-- Both chats will be in the `ai-chats/` folder. From the mentor chat, only the part about this project is included; the rest of that chat is personal.
+- Both chats are in the `ai-chats/` folder. From the mentor chat, only the part about this project is included; the rest of that chat is personal.
