@@ -78,10 +78,11 @@ Your file stays in the browser. Nothing is uploaded.
 
 ## Known limits
 
-The lakhs/crores rule checks each year against the years on both sides, so it can't sort out mistakes that sit close together:
+The lakhs/crores rule checks each year against the years on both sides, so it can't sort out mistakes that sit close together, and one real change looks exactly like a mistake:
 
 - **Two mistakes in a row** (say 2022-23 and 2023-24 both typed in lakhs). Each looks normal next to the other, so neither is corrected, and both are shown as filed. If one of them is next to the first or last year, that year gets a warning (in this file it would be 2024-25); otherwise there may be no warning at all.
 - **Mistakes in the first and third years.** The first year has a year on one side only, so it is never corrected. The second year, which is right, then looks 100× too big between two small years. If it was filed in crores, it is wrongly "corrected" down: it gets the "Corrected" tag with its filed figures shown next to it, and the first and third years stay as filed, possibly with no warning. If it was filed in lakhs, nothing is corrected, and the first three years are all flagged.
+- **A real drop that keeps the same margin.** If revenue and profit really fell by about the same factor in one year (between about 20× and 500×) and came back the next year, the year was filed in lakhs, and its margin stayed within 2 points of the years on both sides, it looks exactly like a lakhs/crores mistake, so it is corrected. No rule can tell the two apart without the original filing, which is why the filed figures are always shown beside the corrected ones.
 
 ## Where to change things
 
