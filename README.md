@@ -1,5 +1,8 @@
 # Company story
 
+- **Live page:** https://badamiamarnath.github.io/filesure-company-story/
+- **Code:** https://github.com/BadamiAmarnath/filesure-company-story
+
 A web page that turns one company's filings (`filings.json`) into a story a business owner can read in a minute: what happened each year, how revenue and profit changed, and what was wrong in the data and how it was handled.
 
 Internship demo made for FileSure. Not an official FileSure page. The company (Tarangini Packaging Private Limited) and every figure are made up.
